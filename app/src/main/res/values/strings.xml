@@ -1319,4 +1319,11 @@
         <item quantity="other">Delete %1$d records?</item>
     </plurals>
 
+    <string name="sms_source_title">SMS source</string>
+    <string name="sms_source_all">All SIM cards</string>
+    <string name="sms_source_sim">SIM %1$d — %2$s</string>
+    <string name="sms_source_unavailable">Selected SIM unavailable; other SIMs are ignored</string>
+    <string name="sms_source_desc">Only messages from the selected SIM are processed. Existing transactions are kept. The next scan uses the new selection.</string>
+    <string name="sms_source_no_sims">No SIMs detected. Allow phone state access to select an individual SIM.</string>
+    <string name="sms_skip_transaction">Skip</string>
 </resources>
