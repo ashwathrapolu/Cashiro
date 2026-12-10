@@ -150,6 +150,13 @@ interface TransactionDao {
     suspend fun deleteTransactionById(transactionId: Long)
 
     @Query("DELETE FROM transactions") suspend fun deleteAllTransactions()
+
+    @Query("DELETE FROM transactions WHERE is_deleted = 0")
+    suspend fun deleteActiveTransactionsForRescan()
+
+    @Query("UPDATE transactions SET category = :category, updated_at = :updatedAt WHERE id = :id AND is_deleted = 0")
+    suspend fun updateActiveTransactionCategory(id: Long, category: String, updatedAt: LocalDateTime)
+
     
     @Query("DELETE FROM transactions WHERE is_sample = 1")
     suspend fun deleteSampleTransactions()

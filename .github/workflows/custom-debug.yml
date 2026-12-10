@@ -1,0 +1,26 @@
+name: Custom Cashiro debug APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, sim-filter-skip]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-36"
+      - run: chmod +x gradlew
+      - run: ./gradlew :app:testStandardDebugUnitTest --tests '*SmsSourcePreferenceTest' :app:assembleStandardDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cashiro-custom-debug
+          path: app/build/outputs/apk/standard/debug/*.apk
+          if-no-files-found: error

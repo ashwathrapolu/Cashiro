@@ -699,6 +699,7 @@ fun PermissionsStep(
             )
 
             if (!isNotification) {
+                com.ritesh.cashiro.presentation.ui.features.settings.sms.SmsSourceSelector()
                 Button(
                     onClick = onSkip,
                     colors = ButtonDefaults.buttonColors(

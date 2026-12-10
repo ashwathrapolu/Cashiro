@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import androidx.room.withTransaction
 import com.ritesh.cashiro.data.database.CashiroDatabase
 import com.ritesh.cashiro.data.database.entity.AccountBalanceEntity
 import com.ritesh.cashiro.data.database.entity.TransactionType
@@ -45,7 +46,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
         when (intent.action) {
             ACTION_DELETE_TRANSACTION -> {
-                deleteTransaction(context, transactionId, notificationId)
+                deleteTransaction(context, transactionId, notificationId, goAsync())
             }
             ACTION_CONFIRM_TRANSACTION -> {
                 confirmTransaction(context, notificationId)
@@ -64,75 +65,78 @@ class NotificationActionReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun deleteTransaction(context: Context, transactionId: Long, notificationId: Int) {
+    private fun deleteTransaction(context: Context, transactionId: Long, notificationId: Int, pendingResult: PendingResult) {
         receiverScope.launch {
             try {
                 val database = CashiroDatabase.getInstance(context)
                 val transactionDao = database.transactionDao()
 
-                // Fetch transaction before deleting to get account info for balance reversal
-                val transaction = transactionDao.getTransactionById(transactionId)
-                if (transaction == null) {
-                    Log.e(TAG, "Transaction not found: $transactionId")
-                    dismissNotification(context, notificationId)
-                    return@launch
-                }
-
-                // Soft delete the transaction
-                transactionDao.softDeleteTransaction(transactionId)
-                Log.d(TAG, "Deleted transaction: $transactionId")
-
-                // Reverse account balance if transaction has account info
-                val bankName = transaction.bankName
-                val accountLast4 = transaction.accountNumber
-                if (bankName != null && accountLast4 != null) {
-                    val balanceDao = database.accountBalanceDao()
-                    val latestBalance = balanceDao.getLatestBalance(bankName, accountLast4)
-                    if (latestBalance != null) {
-                        val currentBalance = latestBalance.balance
-                        val isCreditCard = latestBalance.isCreditCard
-
-                         val reversedBalance = when {
-                             isCreditCard -> {
-                                 when (transaction.transactionType) {
-                                     TransactionType.EXPENSE, TransactionType.INVESTMENT, TransactionType.LENT, TransactionType.BORROWED -> currentBalance - transaction.amount
-                                     TransactionType.INCOME -> currentBalance + transaction.amount
-                                     else -> currentBalance
-                                 }
-                             }
-                             else -> {
-                                 when (transaction.transactionType) {
-                                     TransactionType.EXPENSE, TransactionType.INVESTMENT, TransactionType.LENT -> currentBalance + transaction.amount
-                                     TransactionType.INCOME, TransactionType.BORROWED -> currentBalance - transaction.amount
-                                     else -> currentBalance
-                                 }
-                             }
-                         }.max(BigDecimal.ZERO)
-
-                        val balanceEntity = AccountBalanceEntity(
-                            bankName = bankName,
-                            accountLast4 = accountLast4,
-                            balance = reversedBalance,
-                            timestamp = LocalDateTime.now(),
-                            transactionId = null,
-                            creditLimit = latestBalance.creditLimit,
-                            isCreditCard = isCreditCard,
-                            iconResId = latestBalance.iconResId,
-                            iconName = latestBalance.iconName,
-                            isWallet = latestBalance.isWallet,
-                            color = latestBalance.color,
-                            currency = transaction.currency,
-                            sourceType = "DELETE_REVERSAL"
-                        )
-                        balanceDao.insertBalance(balanceEntity)
-                        Log.d(TAG, "Reversed balance for deleted transaction: $transactionId")
+                database.withTransaction {
+                    // Fetch transaction before deleting to get account info for balance reversal
+                    val transaction = transactionDao.getTransactionById(transactionId)
+                    if (transaction == null || transaction.isDeleted) {
+                        Log.e(TAG, "Transaction not found: $transactionId")
+                        return@withTransaction
                     }
-                }
 
+                    // Soft delete the transaction
+                    transactionDao.softDeleteTransaction(transactionId)
+                    Log.d(TAG, "Deleted transaction: $transactionId")
+
+                    // Reverse account balance if transaction has account info
+                    val bankName = transaction.bankName
+                    val accountLast4 = transaction.accountNumber
+                    if (bankName != null && accountLast4 != null) {
+                        val balanceDao = database.accountBalanceDao()
+                        val latestBalance = balanceDao.getLatestBalance(bankName, accountLast4)
+                        if (latestBalance != null) {
+                            val currentBalance = latestBalance.balance
+                            val isCreditCard = latestBalance.isCreditCard
+
+                             val reversedBalance = when {
+                                 isCreditCard -> {
+                                     when (transaction.transactionType) {
+                                         TransactionType.EXPENSE, TransactionType.INVESTMENT, TransactionType.LENT, TransactionType.BORROWED -> currentBalance - transaction.amount
+                                         TransactionType.INCOME -> currentBalance + transaction.amount
+                                         else -> currentBalance
+                                     }
+                                 }
+                                 else -> {
+                                     when (transaction.transactionType) {
+                                         TransactionType.EXPENSE, TransactionType.INVESTMENT, TransactionType.LENT -> currentBalance + transaction.amount
+                                         TransactionType.INCOME, TransactionType.BORROWED -> currentBalance - transaction.amount
+                                         else -> currentBalance
+                                     }
+                                 }
+                             }.max(BigDecimal.ZERO)
+
+                            val balanceEntity = AccountBalanceEntity(
+                                bankName = bankName,
+                                accountLast4 = accountLast4,
+                                balance = reversedBalance,
+                                timestamp = LocalDateTime.now(),
+                                transactionId = null,
+                                creditLimit = latestBalance.creditLimit,
+                                isCreditCard = isCreditCard,
+                                iconResId = latestBalance.iconResId,
+                                iconName = latestBalance.iconName,
+                                isWallet = latestBalance.isWallet,
+                                color = latestBalance.color,
+                                currency = transaction.currency,
+                                sourceType = "DELETE_REVERSAL"
+                            )
+                            balanceDao.insertBalance(balanceEntity)
+                            Log.d(TAG, "Reversed balance for deleted transaction: $transactionId")
+                        }
+                    }
+
+                }
                 // Dismiss the notification
                 dismissNotification(context, notificationId)
             } catch (e: Exception) {
                 Log.e(TAG, "Error deleting transaction", e)
+            } finally {
+                pendingResult.finish()
             }
         }
     }
@@ -151,13 +155,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
                 // Get the transaction
                 val transaction = transactionDao.getTransactionById(transactionId)
-                if (transaction != null) {
+                if (transaction != null && !transaction.isDeleted) {
                     // Update with new category
-                    val updated = transaction.copy(
-                        category = newCategory,
-                        updatedAt = java.time.LocalDateTime.now()
-                    )
-                    transactionDao.updateTransaction(updated)
+                    transactionDao.updateActiveTransactionCategory(transactionId, newCategory, LocalDateTime.now())
                     Log.d(TAG, "Updated transaction $transactionId category to: $newCategory")
 
                     // Dismiss the notification

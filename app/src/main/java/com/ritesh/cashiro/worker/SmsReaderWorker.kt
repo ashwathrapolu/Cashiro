@@ -3,6 +3,7 @@ package com.ritesh.cashiro.worker
 import android.content.Context
 import android.net.Uri
 import android.provider.Telephony
+import com.ritesh.cashiro.data.manager.SmsSourcePreference
 import android.util.Log
 import com.ritesh.cashiro.BuildConfig
 import androidx.hilt.work.HiltWorker
@@ -78,6 +79,8 @@ class SmsReaderWorker @AssistedInject constructor(
         )
     }
     
+    private val selectedSmsSource by lazy { SmsSourcePreference.selected(applicationContext) }
+
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
             Log.d(TAG, "Starting SMS reading and parsing work...")
@@ -551,6 +554,7 @@ class SmsReaderWorker @AssistedInject constructor(
                 }
             }
             
+            SmsSourcePreference.markScanned(applicationContext, selectedSmsSource)
             Result.success()
         } catch (e: Exception) {
             Log.e(TAG, "Error in SMS parsing work", e)
@@ -574,7 +578,7 @@ class SmsReaderWorker @AssistedInject constructor(
             val now = System.currentTimeMillis()
 
             // Determine if we need a full scan
-            val needsFullScan = lastScanTimestamp == 0L || scanAllTime || scanMonths > lastScanPeriod
+            val needsFullScan = SmsSourcePreference.needsFullScan(applicationContext, selectedSmsSource) || lastScanTimestamp == 0L || scanAllTime || scanMonths > lastScanPeriod
             
             // Calculate scan start time with 3-day buffer for incremental scans
             val scanStartTime = if (needsFullScan) {
@@ -616,8 +620,8 @@ class SmsReaderWorker @AssistedInject constructor(
             val cursor = applicationContext.contentResolver.query(
                 Telephony.Sms.CONTENT_URI,
                 SMS_PROJECTION,
-                "${Telephony.Sms.TYPE} = ? AND ${Telephony.Sms.DATE} >= ?",
-                arrayOf(Telephony.Sms.MESSAGE_TYPE_INBOX.toString(), scanStartTime.toString()),
+                SmsSourcePreference.selection("${Telephony.Sms.TYPE} = ? AND ${Telephony.Sms.DATE} >= ?", selectedSmsSource),
+                SmsSourcePreference.arguments(arrayOf(Telephony.Sms.MESSAGE_TYPE_INBOX.toString(), scanStartTime.toString()), selectedSmsSource),
                 "${Telephony.Sms.DATE} DESC"
             )
             
@@ -656,8 +660,8 @@ class SmsReaderWorker @AssistedInject constructor(
                 val mmsCursor = applicationContext.contentResolver.query(
                     Uri.parse("content://mms"),
                     arrayOf("_id", "thread_id", "date", "tr_id", "m_id"),
-                    "date >= ?",
-                    arrayOf(scanStartTimeSeconds.toString()),
+                    SmsSourcePreference.selection("date >= ?", selectedSmsSource),
+                    SmsSourcePreference.arguments(arrayOf(scanStartTimeSeconds.toString()), selectedSmsSource),
                     "date DESC"
                 )
                 

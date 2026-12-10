@@ -3,6 +3,7 @@ package com.ritesh.cashiro.worker
 import android.content.Context
 import android.net.Uri
 import android.provider.Telephony
+import com.ritesh.cashiro.data.manager.SmsSourcePreference
 import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
@@ -150,6 +151,8 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         }
     }
 
+    private val selectedSmsSource by lazy { SmsSourcePreference.selected(applicationContext) }
+
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
             // Check if this is a force resync request
@@ -159,7 +162,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
             // If force resync, clear existing data first
             if (forceResync) {
                 Log.d(TAG, "Force resync: Clearing existing transactions and account balances...")
-                transactionRepository.deleteAllTransactions()
+                transactionRepository.deleteActiveTransactionsForRescan()
                 accountBalanceRepository.deleteAllBalances()
                 Log.d(TAG, "Force resync: Database cleared, starting fresh scan")
             }
@@ -173,7 +176,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
             val lastScanPeriod = userPreferencesRepository.getLastScanPeriod().first() ?: 0
             val now = System.currentTimeMillis()
 
-            val needsFullScan = forceResync || lastScanTimestamp == 0L || scanAllTime || scanMonths > lastScanPeriod
+            val needsFullScan = SmsSourcePreference.needsFullScan(applicationContext, selectedSmsSource) || forceResync || lastScanTimestamp == 0L || scanAllTime || scanMonths > lastScanPeriod
 
             val scanStartTime = if (needsFullScan) {
                 val calendar = java.util.Calendar.getInstance().apply {
@@ -288,6 +291,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                 )
             )
 
+            SmsSourcePreference.markScanned(applicationContext, selectedSmsSource)
             Result.success()
         } catch (e: Exception) {
             Log.e(TAG, "Error in optimized SMS parsing work", e)
@@ -780,8 +784,8 @@ private fun getSmsAndRcsCount(scanStartTime: Long): Int {
         val smsCursor = applicationContext.contentResolver.query(
             Telephony.Sms.CONTENT_URI,
             arrayOf(Telephony.Sms._ID),
-            "${Telephony.Sms.TYPE} = ? AND ${Telephony.Sms.DATE} >= ?",
-            arrayOf(Telephony.Sms.MESSAGE_TYPE_INBOX.toString(), scanStartTime.toString()),
+            SmsSourcePreference.selection("${Telephony.Sms.TYPE} = ? AND ${Telephony.Sms.DATE} >= ?", selectedSmsSource),
+            SmsSourcePreference.arguments(arrayOf(Telephony.Sms.MESSAGE_TYPE_INBOX.toString(), scanStartTime.toString()), selectedSmsSource),
             null
         )
         smsCursor?.use {
@@ -796,8 +800,8 @@ private fun getSmsAndRcsCount(scanStartTime: Long): Int {
         val mmsCursor = applicationContext.contentResolver.query(
             Uri.parse("content://mms"),
             arrayOf("_id", "tr_id"),
-            "date >= ?",
-            arrayOf(scanStartTimeSeconds.toString()),
+            SmsSourcePreference.selection("date >= ?", selectedSmsSource),
+            SmsSourcePreference.arguments(arrayOf(scanStartTimeSeconds.toString()), selectedSmsSource),
             null
         )
         mmsCursor?.use { cursor ->
@@ -832,8 +836,8 @@ private suspend fun streamSmsToChannel(
         val cursor = applicationContext.contentResolver.query(
             Telephony.Sms.CONTENT_URI,
             SMS_PROJECTION,
-            "${Telephony.Sms.TYPE} = ? AND ${Telephony.Sms.DATE} >= ?",
-            arrayOf(Telephony.Sms.MESSAGE_TYPE_INBOX.toString(), scanStartTime.toString()),
+            SmsSourcePreference.selection("${Telephony.Sms.TYPE} = ? AND ${Telephony.Sms.DATE} >= ?", selectedSmsSource),
+            SmsSourcePreference.arguments(arrayOf(Telephony.Sms.MESSAGE_TYPE_INBOX.toString(), scanStartTime.toString()), selectedSmsSource),
             "${Telephony.Sms.DATE} ASC"  // Process oldest first (chronological order)
         )
 
@@ -870,8 +874,8 @@ private suspend fun streamRcsToChannel(
         val mmsCursor = applicationContext.contentResolver.query(
             Uri.parse("content://mms"),
             arrayOf("_id", "thread_id", "date", "tr_id", "m_id"),
-            "date >= ?",
-            arrayOf(scanStartTimeSeconds.toString()),
+            SmsSourcePreference.selection("date >= ?", selectedSmsSource),
+            SmsSourcePreference.arguments(arrayOf(scanStartTimeSeconds.toString()), selectedSmsSource),
             "date ASC"  // Process oldest first (chronological order)
         )
 

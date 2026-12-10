@@ -131,6 +131,8 @@ fun SMSScreen(
             ) {
 
 
+                SmsSourceSelector()
+
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(1.5.dp)
