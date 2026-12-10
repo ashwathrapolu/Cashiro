@@ -15,8 +15,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-36"
+      - name: Ensure Android SDK 36 is available
+        run: |
+          if [ ! -d "$ANDROID_HOME/platforms/android-36" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36"
+          fi
       - run: chmod +x gradlew
       - run: ./gradlew :app:testStandardDebugUnitTest --tests '*SmsSourcePreferenceTest' :app:assembleStandardDebug --no-daemon
       - uses: actions/upload-artifact@v4
