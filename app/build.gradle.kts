@@ -90,8 +90,13 @@ android {
             isEnable = !isBundleBuild && !isFdroidBuild
 
             reset()
-            include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
-            isUniversalApk = true
+            val arm64Only = providers.gradleProperty("cashiroArm64Only").orNull == "true"
+            if (arm64Only) {
+                include("arm64-v8a")
+            } else {
+                include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+            }
+            isUniversalApk = !arm64Only
         }
     }
 

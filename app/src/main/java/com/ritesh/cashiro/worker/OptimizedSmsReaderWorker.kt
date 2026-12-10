@@ -159,7 +159,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
             // If force resync, clear existing data first
             if (forceResync) {
                 Log.d(TAG, "Force resync: Clearing existing transactions and account balances...")
-                transactionRepository.deleteAllTransactions()
+                transactionRepository.deleteActiveTransactionsForRescan()
                 accountBalanceRepository.deleteAllBalances()
                 Log.d(TAG, "Force resync: Database cleared, starting fresh scan")
             }

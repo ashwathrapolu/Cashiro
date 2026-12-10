@@ -1319,4 +1319,5 @@
         <item quantity="other">Delete %1$d records?</item>
     </plurals>
 
+    <string name="sms_skip_transaction">Skip</string>
 </resources>

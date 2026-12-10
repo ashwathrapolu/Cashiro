@@ -221,9 +221,10 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
 
                 // Add quick action buttons for top categories (only if different from current)
                 val notificationId = transactionId.toInt()
-                topCategories.filter { it != category }.take(3).forEachIndexed { index, topCategory ->
+                topCategories.filter { it != category }.take(2).forEachIndexed { index, topCategory ->
                     val categoryIntent = Intent(context, NotificationActionReceiver::class.java).apply {
                         action = NotificationActionReceiver.ACTION_CHANGE_CATEGORY
+                        data = android.net.Uri.parse("cashiro://transaction/$transactionId/category/$index")
                         putExtra(NotificationActionReceiver.EXTRA_TRANSACTION_ID, transactionId)
                         putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
                         putExtra(NotificationActionReceiver.EXTRA_NEW_CATEGORY, topCategory)
@@ -242,6 +243,18 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                         categoryPendingIntent
                     )
                 }
+
+                val skipIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+                    action = NotificationActionReceiver.ACTION_DELETE_TRANSACTION
+                    data = android.net.Uri.parse("cashiro://transaction/$transactionId/skip")
+                    putExtra(NotificationActionReceiver.EXTRA_TRANSACTION_ID, transactionId)
+                    putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+                }
+                val skipPendingIntent = PendingIntent.getBroadcast(
+                    context, notificationId, skipIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                notificationBuilder.addAction(0, context.getString(R.string.sms_skip_transaction), skipPendingIntent)
 
                 val notification = notificationBuilder.build()
                 notificationManager.notify(notificationId, notification)

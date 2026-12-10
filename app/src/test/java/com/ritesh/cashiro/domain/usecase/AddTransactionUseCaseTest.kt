@@ -420,6 +420,8 @@ class AddTransactionUseCaseTest {
         override suspend fun deleteTransaction(transaction: TransactionEntity) = Unit
         override suspend fun deleteTransactionById(transactionId: Long) = Unit
         override suspend fun deleteAllTransactions() = Unit
+        override suspend fun deleteActiveTransactionsForRescan() = Unit
+        override suspend fun updateActiveTransactionCategory(id: Long, category: String, updatedAt: LocalDateTime) = Unit
         override suspend fun deleteSampleTransactions() = Unit
         override suspend fun updateCategoryForMerchant(merchantName: String, newCategory: String) = Unit
         override suspend fun updateCategoryAndSubcategoryForMerchantContains(

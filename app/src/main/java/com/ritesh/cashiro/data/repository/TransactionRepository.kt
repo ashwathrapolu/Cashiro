@@ -144,6 +144,8 @@ class TransactionRepository @Inject constructor(
 
     suspend fun deleteAllTransactions() = transactionDao.deleteAllTransactions()
 
+    suspend fun deleteActiveTransactionsForRescan() = transactionDao.deleteActiveTransactionsForRescan()
+
     suspend fun deleteSampleTransactions() = transactionDao.deleteSampleTransactions()
 
     // Helper method to check if transaction exists by hash
